@@ -1,0 +1,1 @@
+{"dataset":"\/Users\/yahyabouchak\/Desktop\/mega data\/bbc-news-data.csv","articles":2127,"train_size":1700,"test_size":427,"classes":["business","entertainment","politics","sport","tech"],"tfidf_vocabulary_size":10000,"lda_topics":5,"chisq_features":3000,"best_experiment":"TF-IDF + Naive Bayes","best_f1_macro":0.9709291828}

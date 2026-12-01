@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Django
+app/backend/db.sqlite3
+app/backend/staticfiles/
+
+# Node / Vite
+app/frontend/node_modules/
+app/frontend/dist/
+app/frontend/.vite/
+
+# Jupyter generated checkpoints
+.ipynb_checkpoints/
+
+# Local Spark scratch files
+spark-warehouse/
+metastore_db/
+derby.log

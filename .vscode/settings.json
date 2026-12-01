@@ -1,0 +1,8 @@
+{
+  "workbench.editorAssociations": {
+    "*.csv": "default"
+  },
+  "files.exclude": {
+    "**/.venv": true
+  }
+}
