@@ -1,0 +1,126 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+\setmainfont{lmroman10-regular.otf}
+\setsansfont{lmsans10-regular.otf}
+\usepackage[french]{babel}
+\usepackage{graphicx,booktabs}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{}
+\setbeameroption{hide notes}
+\setbeamerfont{institute}{size=\small}
+\setbeamerfont{title}{size=\Large}
+\setbeamerfont{date}{size=\small}
+\setbeamerfont{author}{size=\small}
+\title{Classification thématique\\ d'articles BBC News}
+\subtitle{TF--IDF, LDA, sélection de variables et KNN-LSH Spark}
+\author{Yahya Bouchak}
+\institute{Master SIIA -- Systèmes d'information et intelligence artificielle\\Encadrants : Pr. Youness Khourdifi\\et Pr. Noutaila Benzala}
+\date{Année universitaire 2025--2026}
+\begin{document}
+\begin{frame}\titlepage\note{20 s. Présenter le sujet comme une tâche de classement de rubriques éditoriales, sans parler de détection de fausses nouvelles.}
+\end{frame}
+\begin{frame}{Plan de la présentation}
+\note{Minutage orateur caché : titre 20 s; plan 20 s; corpus 1 min; pipeline 1 min; représentations 1 min; LSH 1 min 30; modules Spark 1 min 15; résultats 1 min 30; interprétation 1 min; usages et conclusion 1 min 30. Total : environ 10 min 25 s.}
+\begin{enumerate}
+\item Problématique et corpus
+\item Pipeline et représentations
+\item KNN distribué par LSH
+\item Résultats comparatifs
+\item Erreurs, usages et conclusion
+\end{enumerate}
+\note{20 s. Annoncer le fil de l’oral et les trois résultats à retenir : corpus, méthode distribuée, comparaison des scores.}
+\end{frame}
+\begin{frame}{Problématique et données}
+\begin{block}{Objectif}
+Prédire la rubrique d'un article BBC parmi cinq classes : business, entertainment, politics, sport et tech.
+\end{block}
+\begin{itemize}
+\item Corpus initial : 2 225 articles BBC, 2004--2005.
+\item 98 doublons titre--contenu--catégorie retirés; corpus analysé : 2 127.
+\item Séparation stratifiée 80/20 : 1 700 train, 427 test.
+\item Variable cible : catégorie; entrées : titre et corps.
+\end{itemize}
+\note{1 min. Le corpus est petit mais riche en vocabulaire. Les 98 doublons exacts de contenu ont été retirés selon le triplet titre-contenu-catégorie. La stratification conserve les proportions des classes dans le test.}
+\end{frame}
+\begin{frame}{Pipeline de traitement}
+\small
+\centering
+\begin{tabular}{c}\toprule
+Texte brut : titre + contenu\\$\downarrow$\\Nettoyage et lemmatisation\\$\downarrow$\\TF--IDF ou comptes + LDA (5 thèmes)\\$\downarrow$\\Sélection : variance ou $\chi^2$\\$\downarrow$\\KNN-LSH Spark ou Naive Bayes\\$\downarrow$\\Évaluation : accuracy et F1 macro\\\bottomrule
+\end{tabular}
+\vspace{0.3cm}
+\small Toutes les transformations finales sont ajustées sur train; le test est réservé à la mesure finale.
+\note{1 min. Expliquer le pipeline de gauche à droite. Le point méthodologique est que les paramètres appris par les transformations proviennent du train. Le test ne participe qu’à l’évaluation finale.}
+\end{frame}
+\begin{frame}{Représentations et sélection}
+\begin{columns}
+\column{.5\textwidth}\textbf{TF--IDF}\begin{itemize}\item Vocabulaire limité à 10 000 termes.\item Met en valeur les termes discriminants.\item Représentation creuse de grande dimension.\end{itemize}
+\column{.5\textwidth}\textbf{LDA et sélection}\begin{itemize}\item LDA : 5 proportions thématiques latentes.\item Variance : retire les termes constants.\item $\chi^2$ : conserve les 3 000 termes liés aux classes.\end{itemize}
+\end{columns}
+\note{1 min. TF-IDF donne un poids élevé aux termes discriminants. LDA réduit chaque document à cinq proportions de thèmes; ces thèmes latents ne sont pas nécessairement les cinq classes. Le seuil de variance est non supervisé, le chi-deux exploite les labels d’entraînement.}
+\end{frame}
+\begin{frame}{KNN-LSH dans Spark}
+\begin{itemize}
+\item MLlib ne fournit pas un classifieur KNN natif.
+\item \texttt{BucketedRandomProjectionLSH} ajuste des projections aléatoires pour la distance euclidienne.
+\item Une jointure distribuée des buckets génère les candidats train--requête.
+\item Spark calcule les distances exactes dans les buckets, garde les K voisins et vote majoritairement.
+\item Réglage train-only : 3 plis, $K\in\{3,5,7,9\}$, deux configurations bucket/tables; critère principal : F1 macro moyen.
+\end{itemize}
+\begin{alertblock}{Limite}
+La recherche est approximative : les vrais voisins ne partagent pas nécessairement un bucket.
+\end{alertblock}
+\note{1 min 30. MLlib ne contient pas de classifieur KNN prêt à l’emploi. Nous composons donc le classifieur avec l’estimateur LSH et des opérations DataFrame. Les collisions de buckets fournissent des candidats; leur distance est ensuite recalculée exactement, puis un vote choisit la classe.}
+\end{frame}
+\begin{frame}{Articulation des modules Spark}
+\small
+\begin{itemize}
+\item \textbf{Spark SQL / DataFrame} : conserve les articles, vecteurs, identifiants et labels en tables distribuées.
+\item \textbf{Spark ML} : Tokenizer, CountVectorizer, IDF, LDA et sélecteurs transforment les colonnes; les estimateurs sont ajustés sur train.
+\item \textbf{MLlib classification} : NaiveBayes entraîne et prédit directement sur DataFrames.
+\item \textbf{MLlib LSH + SQL} : BucketedRandomProjectionLSH hache les vecteurs; jointures, fonctions SQL, fenêtres et agrégations réalisent voisinage et vote.
+\end{itemize}
+\begin{block}{Chaîne de dépendance}
+DataFrame texte $\rightarrow$ Pipeline de caractéristiques $\rightarrow$ vecteur $\rightarrow$ modèle $\rightarrow$ prédictions et métriques
+\end{block}
+\note{1 min 15. Spark SQL fournit les lignes distribuées; les transformers construisent les variables; les modèles consomment ces variables. Pour KNN, la recherche LSH est un estimateur MLlib, mais le vote majoritaire est notre logique SQL. Ici Spark tourne sur un Mac en mode local à deux tâches; la même forme DataFrame peut être distribuée sur un cluster.}
+\end{frame}
+\begin{frame}{Résultats}
+\small
+\begin{table}\centering\begin{tabular}{lrr}\toprule Expérience & Accuracy & F1 macro\\\midrule
+TF--IDF + Naive Bayes & 97,19\% & \textbf{0,9709}\\
+TF--IDF + variance + Naive Bayes & 97,19\% & 0,9709\\
+TF--IDF + $\chi^2$ + Naive Bayes & 96,72\% & 0,9662\\
+TF--IDF + $\chi^2$ + KNN-LSH & 72,37\% & \textbf{0,7148}\\
+TF--IDF + KNN-LSH & 71,90\% & 0,7011\\
+LDA + KNN-LSH & 61,12\% & 0,5972\\
+LDA + Naive Bayes & 56,67\% & 0,5143\\\bottomrule\end{tabular}\end{table}
+\begin{center}\includegraphics[width=.62\linewidth,height=.23\textheight,keepaspectratio]{figures/f1_macro_comparison.png}\end{center}
+\note{1 min 30. Le modèle Bayes TF-IDF est proche de 97 \% sur les trois métriques macro. Le meilleur KNN-LSH est le chi-deux, mais reste environ 0,256 de F1 macro sous le meilleur NB. Ne comparez pas les temps CV à ceux du seul entraînement final.}
+\end{frame}
+\begin{frame}{Interprétation}
+\begin{itemize}
+\item TF--IDF + Naive Bayes domine : les mots spécifiques de rubrique sont très informatifs.
+\item $\chi^2$ améliore le KNN-LSH : F1 macro de 0,7011 à 0,7148.
+\item Variance Threshold ne change pas les scores : peu de variables utiles sont constantes.
+\item LDA compresse les indices lexicaux; ses thèmes ne coïncident pas forcément avec les rubriques éditoriales.
+\end{itemize}
+\begin{center}\includegraphics[width=.34\linewidth]{figures/tf-idf__chi-square__knn_confusion.png}\hspace{.04\linewidth}\includegraphics[width=.34\linewidth]{figures/tf-idf__naive_bayes_confusion.png}\end{center}
+\note{1 min. La sélection supervisée aide KNN parce qu’elle retire des dimensions qui brouillent la distance. La même réduction ne favorise pas Naive Bayes, qui exploite beaucoup de termes informatifs. Les thèmes LDA capturent une structure différente des labels éditoriaux.}
+\end{frame}
+\begin{frame}{Usages, limites et conclusion}
+\tiny
+\setlength{\itemsep}{2pt}
+\begin{itemize}
+\item Corpus ancien, anglais, propre au style éditorial BBC; test unique de 427 articles.
+\item LSH approxime les voisins; l'espace TF--IDF creux et de grande dimension pénalise la distance euclidienne.
+\item Naive Bayes : CV interne moins stricte, car les transformations sont ajustées avant les plis; résultat test externe conservé, mais tuning à renforcer.
+\item Conclusion : TF--IDF + Naive Bayes est le meilleur modèle (F1 macro 0,9709); KNN-LSH Spark constitue une comparaison distribuée utile mais moins performante.
+\item En pratique : pré-trier les articles entrants vers les bonnes équipes, aider l'indexation d'archives et produire des statistiques éditoriales; un journaliste garde la validation finale.
+\item Suites : validation répétée, n-grammes, baseline linéaire et mesure du rappel de voisins LSH.
+\end{itemize}
+\vfill\centering\Large Merci -- Questions ?
+\note{1 min 30. Exemple réel : une rédaction peut router les dépêches entrantes vers une file business, sport ou politique, puis indexer ses archives. Il s’agit d’aide au tri, pas de modération ni de vérification factuelle. Les articles actuels peuvent dériver du corpus de 2004-2005, donc un déploiement demande surveillance et réentraînement. Terminer avec le résultat principal et les limites.}
+\end{frame}
+\end{document}

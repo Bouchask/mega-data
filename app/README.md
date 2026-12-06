@@ -2,7 +2,7 @@
 
 **Auteur : Yahya Bouchak**
 
-Application de démonstration composée d’une interface React/Vite et d’une API de prédiction. La page principale permet de tester un article avec six classificateurs TF-IDF sauvegardés. La page `/performance` présente les mesures enregistrées pour huit expériences, y compris les expériences LDA non servies par l’API.
+Application de démonstration composée d’une interface React/Vite et d’une API de prédiction. La page principale permet de tester un article avec six modèles TF-IDF sauvegardés (dont trois KNN-LSH Spark). La page `/performance` présente les mesures enregistrées pour huit expériences, y compris les expériences LDA non servies par l’API.
 
 ## Architecture de déploiement
 
@@ -34,13 +34,13 @@ Ne remplacez pas le pipeline TF-IDF enregistré par un vectoriseur réajusté su
 | TF-IDF | Aucune | Naive Bayes | Oui |
 | TF-IDF | Variance Threshold | Naive Bayes | Oui |
 | TF-IDF | Chi-square | Naive Bayes | Oui |
-| TF-IDF | Aucune | KNN | Oui |
-| TF-IDF | Variance Threshold | KNN | Oui |
-| TF-IDF | Chi-square | KNN | Oui |
+| TF-IDF | Aucune | KNN-LSH Spark | Oui après export du notebook |
+| TF-IDF | Variance Threshold | KNN-LSH Spark | Oui après export du notebook |
+| TF-IDF | Chi-square | KNN-LSH Spark | Oui après export du notebook |
 | LDA | Aucune | KNN | Non |
 | LDA | Aucune | Naive Bayes | Non |
 
-Le meilleur modèle dans le jeu de test est TF-IDF + Naive Bayes (accuracy 97,19 %, F1 macro 97,09 %). Le notebook n’a pas sauvegardé le CountVectorizer LDA ajusté. Réajuster un vectoriseur LDA indépendant produirait des indices différents; ces deux modèles ne peuvent donc pas faire une inférence LDA cohérente à partir des artefacts actuels.
+Le meilleur modèle dans la dernière exécution enregistrée est TF-IDF + Naive Bayes (accuracy 97,19 %, F1 macro 97,09 %). Les trois KNN servis par l’API utilisent Spark MLlib BucketedRandomProjectionLSH et un vote majoritaire; ils sont approximatifs et s’appuient sur les références LSH exportées par le notebook. Les artefacts LSH des KNN et leurs références doivent être générés par une exécution du notebook modifié; la page Performance montre déjà les résultats LSH, mais les options KNN restent indisponibles dans le formulaire tant que ces artefacts ne sont pas présents. Le notebook n’a pas sauvegardé le CountVectorizer LDA ajusté. Réajuster un vectoriseur LDA indépendant produirait des indices différents; ces deux modèles ne peuvent donc pas faire une inférence LDA cohérente à partir des artefacts actuels.
 
 La page Performances est un rapport statique compilé dans le frontend depuis `src/data/performance.js`, accompagné des graphiques PNG exportés depuis `notebook/results/`. Les tableaux et matrices restent visibles si le backend est indisponible.
 

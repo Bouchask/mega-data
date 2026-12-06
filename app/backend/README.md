@@ -1,6 +1,6 @@
 # Backend Django — BBC News Classifier
 
-API de prédiction qui charge les modèles entraînés dans `notebook/results`. Le backend utilise Django, PySpark/Java 17 et les artefacts de prétraitement sauvegardés.
+API de prédiction qui charge les modèles entraînés dans `notebook/results`. Le backend utilise Spark MLlib pour Naive Bayes et BucketedRandomProjectionLSH + vote majoritaire distribué pour les trois modèles KNN TF-IDF. Java 17 est requis.
 
 ## Développement local
 
@@ -50,4 +50,4 @@ La réponse contient une catégorie, un score estimé et les scores par classe; 
 
 L’API de démonstration n’a pas d’authentification ni de limite de débit intégrée. CORS n’est pas un contrôle d’accès contre les appels directs : ajoutez une limite de requêtes ou une protection anti-abus au niveau de l’hébergeur avant une exposition publique.
 
-Les classificateurs LDA ne sont pas exposés : le `CountVectorizer` LDA ajusté n’a pas été sauvegardé, et réajuster un autre vocabulaire donnerait des caractéristiques incompatibles.
+Les modèles KNN-LSH nécessitent `tfidf_*_lsh_model`, `tfidf_*_lsh_reference` et `tfidf_*_lsh_config.json`. Le notebook les exporte dans ce dossier lors de sa dernière étape; relancez-le après toute modification des résultats. Les classificateurs LDA ne sont pas exposés : le `CountVectorizer` LDA ajusté n’a pas été sauvegardé, et réajuster un autre vocabulaire donnerait des caractéristiques incompatibles.

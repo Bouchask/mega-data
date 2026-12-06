@@ -43,27 +43,36 @@ MODEL_SPECS = [
     },
     {
         "id": "tfidf_knn",
-        "name": "TF-IDF + KNN",
+        "name": "TF-IDF + KNN-LSH",
         "representation": "TF-IDF",
         "selection": "Aucune",
-        "classifier": "KNN",
-        "artifact": "tf-idf__knn_knn.joblib",
+        "classifier": "KNN-LSH",
+        "metric_name": "TF-IDF + KNN",
+        "artifact": "tfidf_knn_lsh_model",
+        "reference": "tfidf_knn_lsh_reference",
+        "config": "tfidf_knn_lsh_config.json",
     },
     {
         "id": "tfidf_variance_knn",
-        "name": "TF-IDF + Variance Threshold + KNN",
+        "name": "TF-IDF + Variance Threshold + KNN-LSH",
         "representation": "TF-IDF",
         "selection": "Variance Threshold",
-        "classifier": "KNN",
-        "artifact": "tf-idf__variance_threshold__knn_knn.joblib",
+        "classifier": "KNN-LSH",
+        "metric_name": "TF-IDF + Variance Threshold + KNN",
+        "artifact": "tfidf_variance_knn_lsh_model",
+        "reference": "tfidf_variance_knn_lsh_reference",
+        "config": "tfidf_variance_knn_lsh_config.json",
     },
     {
         "id": "tfidf_chi2_knn",
-        "name": "TF-IDF + Chi-square + KNN",
+        "name": "TF-IDF + Chi-square + KNN-LSH",
         "representation": "TF-IDF",
         "selection": "Chi-square",
-        "classifier": "KNN",
-        "artifact": "tf-idf__chi-square__knn_knn.joblib",
+        "classifier": "KNN-LSH",
+        "metric_name": "TF-IDF + Chi-square + KNN",
+        "artifact": "tfidf_chi2_knn_lsh_model",
+        "reference": "tfidf_chi2_knn_lsh_reference",
+        "config": "tfidf_chi2_knn_lsh_config.json",
     },
 ]
 
@@ -107,7 +116,10 @@ def available_models():
 
     for spec in MODEL_SPECS:
         artifact_path = ARTIFACTS_DIR / spec["artifact"]
-        if artifact_path.exists():
+        ready = artifact_path.exists()
+        if spec["classifier"] == "KNN-LSH":
+            ready = ready and (ARTIFACTS_DIR / spec["reference"]).exists() and (ARTIFACTS_DIR / spec["config"]).exists()
+        if ready:
             available.append({
                 **spec,
                 "test_metrics": metrics_by_name.get(spec["name"]),
@@ -132,7 +144,7 @@ def _runtime():
     missing = [str(path) for path in required if not path.exists()]
     missing.extend(
         str(ARTIFACTS_DIR / spec["artifact"])
-        for spec in MODEL_SPECS
+        for spec in MODEL_SPECS if spec["classifier"] != "KNN-LSH"
         if not (ARTIFACTS_DIR / spec["artifact"]).exists()
     )
     if missing:
@@ -146,11 +158,14 @@ def _runtime():
         .appName("BBC-News-Classifier-API")
         .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "2g"))
         .config("spark.sql.shuffle.partitions", "4")
+        .config("spark.driver.host", "127.0.0.1")
+        .config("spark.driver.bindAddress", "0.0.0.0")
         .config("spark.ui.enabled", "false")
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("ERROR")
 
+    from pyspark.ml.feature import BucketedRandomProjectionLSHModel
     runtime = {
         "spark": spark,
         "labels": StringIndexerModel.load(str(ARTIFACTS_DIR / "label_indexer_model")).labels,
@@ -162,8 +177,11 @@ def _runtime():
 
     for spec in available_models():
         path = ARTIFACTS_DIR / spec["artifact"]
-        if spec["classifier"] == "KNN":
-            runtime["models"][spec["id"]] = joblib.load(path)
+        if spec["classifier"] == "KNN-LSH":
+            runtime["models"][spec["id"]] = BucketedRandomProjectionLSHModel.load(str(path))
+            runtime.setdefault("references", {})[spec["id"]] = spark.read.parquet(str(ARTIFACTS_DIR / spec["reference"]))
+            with (ARTIFACTS_DIR / spec["config"]).open(encoding="utf-8") as config_file:
+                runtime.setdefault("knn_config", {})[spec["id"]] = json.load(config_file)
         else:
             runtime["models"][spec["id"]] = NaiveBayesModel.load(str(path))
 
@@ -218,23 +236,44 @@ def predict_article(model_id, title, content):
     classifier = runtime["models"][model_id]
     spec = next(spec for spec in MODEL_SPECS if spec["id"] == model_id)
 
-    if spec["classifier"] == "KNN":
-        if spec["selection"] == "Variance Threshold":
-            X = runtime["variance"].transform(features["tfidf_sparse"])
-        elif spec["selection"] == "Chi-square":
-            X = features["chi_sparse"]
-        else:
-            X = features["tfidf_sparse"]
+    if spec["classifier"] == "KNN-LSH":
+        from pyspark.ml.linalg import Vectors
+        from pyspark.ml.functions import vector_to_array
+        from pyspark.sql import Window, functions as F
 
-        encoded_prediction = int(classifier.predict(X)[0])
-        probability_map = {}
-        if hasattr(classifier, "predict_proba"):
-            probabilities = classifier.predict_proba(X)[0]
-            probability_map = {
-                int(label): float(probability)
-                for label, probability in zip(classifier.classes_, probabilities)
-            }
-        confidence = probability_map.get(encoded_prediction)
+        if spec["selection"] == "Variance Threshold":
+            selected = runtime["variance"].transform(features["tfidf_sparse"]).getrow(0)
+            query_vector = Vectors.sparse(selected.shape[1], selected.indices.tolist(), selected.data.tolist())
+        elif spec["selection"] == "Chi-square":
+            query_vector = features["chi_vector"]
+        else:
+            query_vector = features["tfidf_vector"]
+        query = spark.createDataFrame([(-1, query_vector)], ["_query_id", "features"])
+        query_hashes = classifier.transform(query).select("_query_id", "features", "_hashes")
+        reference = runtime["references"][model_id]
+        q = query_hashes.select("_query_id", "features", F.posexplode("_hashes").alias("_table", "_hash"))
+        q = q.withColumn("_bucket", F.to_json(vector_to_array(F.col("_hash"))))
+        t = reference.select("_doc_id", "_label", "features", F.posexplode("_hashes").alias("_table", "_hash"))
+        t = t.withColumn("_bucket", F.to_json(vector_to_array(F.col("_hash"))))
+        pairs = (q.alias("q").join(t.alias("t"), (F.col("q._table") == F.col("t._table")) & (F.col("q._bucket") == F.col("t._bucket")))
+            .select(F.col("q._query_id"), F.col("q.features").alias("_qv"), F.col("t._doc_id").alias("_neighbor_id"), F.col("t._label").alias("_neighbor_label"), F.col("t.features").alias("_nv"))
+            .dropDuplicates(["_query_id", "_neighbor_id"]))
+        pairs = pairs.withColumn("_dist2", F.aggregate(F.zip_with(vector_to_array("_qv"), vector_to_array("_nv"), lambda x, y: (x-y)*(x-y)), F.lit(0.0), lambda acc, x: acc+x))
+        config = runtime["knn_config"][model_id]
+        neighbor_window = Window.partitionBy("_query_id").orderBy(F.col("_dist2").asc(), F.col("_neighbor_id").asc())
+        neighbors = pairs.withColumn("_rank", F.row_number().over(neighbor_window)).where(F.col("_rank") <= int(config["k"]))
+        votes = neighbors.groupBy("_neighbor_label").agg(F.count("*").alias("_votes"), F.min("_dist2").alias("_nearest"))
+        winner = votes.orderBy(F.desc("_votes"), F.asc("_nearest"), F.asc("_neighbor_label")).first()
+        if winner is None:
+            majority = reference.groupBy("_label").count().orderBy(F.desc("count"), F.asc("_label")).first()
+            encoded_prediction = int(majority["_label"])
+            probability_map = {encoded_prediction: 1.0}
+        else:
+            encoded_prediction = int(winner["_neighbor_label"])
+            vote_rows = votes.collect()
+            vote_total = sum(int(row["_votes"]) for row in vote_rows)
+            probability_map = {int(row["_neighbor_label"]): int(row["_votes"]) / vote_total for row in vote_rows}
+        confidence = probability_map.get(encoded_prediction, 0.0)
     else:
         if spec["selection"] == "Chi-square":
             feature_df = runtime["spark"].createDataFrame(
@@ -280,10 +319,7 @@ def predict_article(model_id, title, content):
         "category": runtime["labels"][encoded_prediction],
         "estimated_score": confidence,
         "class_scores": [
-            {
-                "category": label,
-                "score": probability_map.get(index),
-            }
+            {"category": label, "score": probability_map.get(index, 0.0)}
             for index, label in enumerate(runtime["labels"])
         ],
         "processed_terms": len(features["prepared"].split()),
