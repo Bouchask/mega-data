@@ -21,35 +21,19 @@ flowchart LR
 
 Le meilleur score sauvegardé est TF-IDF + Naive Bayes : **97,19 % accuracy** et **97,09 % F1 macro** sur le jeu de test. La page **Performances** de l’application présente les huit expériences et leurs matrices de confusion. Voir [notebook/README.md](./notebook/README.md) pour les résultats et les détails des données.
 
-## Déploiement gratuit sur Vercel
+## Déploiement sur Vercel
 
-Le projet Vercel sert le frontend React/Vite et trois fonctions Python (`/api/health`, `/api/models`, `/api/predict`) sur le même domaine. L’API serverless utilise des artefacts portables exportés depuis les modèles entraînés; elle n’installe ni Spark ni Java. Le backend Django/Spark et son Dockerfile restent disponibles pour un déploiement local ou sur un hôte compatible.
+Le projet utilise deux services définis dans [`vercel.json`](./vercel.json) : React/Vite depuis `app/frontend` et le backend Django/Spark depuis `app/backend`. Le service backend tourne dans le conteneur du Dockerfile, avec Java 17 et les artefacts sous `app/backend/notebook/results`. Les deux services partagent le domaine; `/api/*` va vers Django et les autres chemins vont vers le frontend.
 
-1. Vérifiez que `vercel_backend/artifacts/` contient les modèles exportés. Depuis la racine, réexportez-les si nécessaire après avoir entraîné les modèles :
+Configurez le projet Vercel avec le framework **Services**, puis les variables de production suivantes : `DJANGO_DEBUG=false`, `DJANGO_SECRET_KEY` (secret aléatoire), `DJANGO_ALLOWED_HOSTS=.vercel.app` et `CORS_ALLOWED_ORIGINS=https://mega-data-pi.vercel.app`. Depuis la racine du dépôt :
 
-   ```bash
-   python3 -m pip install -r notebook/requirements-vercel-export.txt
-   python3 notebook/export_vercel_artifacts.py
-   ```
+```bash
+vercel --prod
+```
 
-2. Le projet Vercel doit utiliser la racine du dépôt (`./`). Depuis cette racine, déployez avec :
+L’API utilise Java et démarre Spark lors de la première prédiction; le démarrage à froid prend plus de ressources qu’une fonction Python légère. Les quotas Vercel dépendent du plan et ne garantissent pas un trafic illimité.
 
-   ```bash
-   vercel
-   vercel --prod
-   ```
-
-   `vercel` crée un déploiement Preview; `vercel --prod` publie sur le domaine de production. Aucun `VITE_API_BASE_URL`, CORS ni hébergement backend séparé n’est nécessaire.
-3. Vérifiez le service puis testez une prédiction depuis le site :
-
-   ```bash
-   curl -fsS https://mega-data.vercel.app/api/health
-   curl -fsS https://mega-data.vercel.app/api/models
-   ```
-
-Le fichier racine [`vercel.json`](./vercel.json) compile l’interface, inclut les artefacts des fonctions Python et conserve le fallback SPA pour `/performance`. Les quotas gratuits Vercel sont soumis aux limites du plan Hobby; ils ne constituent pas une garantie de trafic illimité.
-
-Documentation officielle : [Vite sur Vercel](https://vercel.com/docs/frameworks/frontend/vite) · [Vercel CLI deploy](https://vercel.com/docs/cli/deploy).
+Documentation : [Vercel Services](https://vercel.com/docs/services) · [Vercel CLI deploy](https://vercel.com/docs/cli/deploy).
 
 ## Développement local
 

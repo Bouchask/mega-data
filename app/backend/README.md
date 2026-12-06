@@ -16,10 +16,10 @@ Le premier appel `/api/predict/` initialise Spark et peut prendre quelques secon
 
 ## Hébergement de l’API
 
-L’interface est prévue pour Vercel, mais le backend Spark doit être déployé séparément sur un hôte compatible Docker avec Java 17. Construisez le conteneur depuis la racine du dépôt afin d’y inclure les modèles :
+Le backend peut être exécuté localement ou déployé comme service conteneurisé. Construisez le conteneur avec `app/backend` comme contexte :
 
 ```bash
-docker build -f app/backend/Dockerfile -t bbc-news-api .
+docker build -f app/backend/Dockerfile -t bbc-news-api app/backend
 ```
 
 Variables d’environnement requises en production :
@@ -30,7 +30,7 @@ Variables d’environnement requises en production :
 - `CORS_ALLOWED_ORIGINS` : origines exactes du frontend, séparées par des virgules
 - `PORT` : port fourni par le service
 
-Le conteneur inclut Java 17, les ressources NLTK et les artefacts existants. Voir [`../README.md`](../README.md) pour le raccordement à Vercel et les exemples complets.
+Le conteneur inclut Java 17, les ressources NLTK et les artefacts sous `notebook/results`. Pour Vercel, `vercel.json` route `/api/*` vers ce service. Voir [`../README.md`](../README.md) pour la configuration complète.
 
 ## API
 

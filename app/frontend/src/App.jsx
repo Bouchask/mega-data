@@ -39,11 +39,11 @@ export default function App() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/models").then(async (response) => {
+      fetch("/api/models/").then(async (response) => {
         if (!response.ok) throw new Error("Impossible de charger les modèles du backend.");
         return response.json();
       }),
-      fetch("/api/health").then((response) => response.json()),
+      fetch("/api/health/").then((response) => response.json()),
     ])
       .then(([modelData, healthData]) => {
         if (!active) return;
@@ -84,7 +84,7 @@ export default function App() {
     setResult(null);
     setPredicting(true);
     try {
-      const response = await fetch("/api/predict", {
+      const response = await fetch("/api/predict/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model_id: modelId, title, content }),

@@ -8,15 +8,14 @@ Application de démonstration composée d’une interface React/Vite et d’une 
 
 ```mermaid
 flowchart LR
-    Browser["Navigateur"] --> Vercel["Vercel<br/>React + Vite"]
-    Vercel -->|"même origine /api/*"| Functions["Fonctions Python"]
-    Functions --> Portable["vercel_backend/artifacts<br/>TF-IDF + six modèles"]
-    Local["Développement local"] --> Django["Django + Spark<br/>Java 17"]
-    Django --> Artifacts["notebook/results<br/>artefacts Spark"]
+    Browser["Navigateur"] --> Vercel["Vercel Services"]
+    Vercel -->|"/api/*"| Django["app/backend<br/>Django + Spark"]
+    Vercel -->|"autres routes"| React["app/frontend<br/>React + Vite"]
+    Django --> Artifacts["app/backend/notebook/results<br/>artefacts Spark"]
     Static["src/data/performance.js<br/>métriques + matrices"] --> Vercel
 ```
 
-En production, Vercel héberge à la fois l’interface et les routes API Python. L’exporteur [`../notebook/export_vercel_artifacts.py`](../notebook/export_vercel_artifacts.py) convertit les poids Spark sauvegardés en données portables et conserve les modèles KNN scikit-learn. L’inférence applique le vocabulaire TF-IDF, les sélecteurs et les paramètres appris; elle ne réentraîne pas les modèles. Le runtime Spark/Java reste utilisé par Django en développement local ou via Docker.
+En production, Vercel héberge le frontend et le backend Django comme deux services du même projet. Le backend tourne dans un conteneur avec Java 17 et Spark, et charge les modèles copiés sous `app/backend/notebook/results`.
 
 ### Flux d’une prédiction
 
@@ -45,50 +44,20 @@ Le meilleur modèle dans le jeu de test est TF-IDF + Naive Bayes (accuracy 97,19
 
 La page Performances est un rapport statique compilé dans le frontend depuis `src/data/performance.js`, accompagné des graphiques PNG exportés depuis `notebook/results/`. Les tableaux et matrices restent visibles si le backend est indisponible.
 
-## Déployer l’application complète sur Vercel avec CLI
+## Déployer l’application complète sur Vercel
 
-Le projet Vercel fourni est lié à la racine du dépôt (`./`). Les artefacts portables doivent être présents dans `vercel_backend/artifacts/` avant le déploiement. Depuis la racine du dépôt, réexportez-les si nécessaire puis déployez :
+Le `vercel.json` racine déclare deux services : `app/frontend` et `app/backend`. Réglez le framework du projet Vercel sur **Services**. Configurez en production `DJANGO_DEBUG=false`, un `DJANGO_SECRET_KEY` aléatoire, `DJANGO_ALLOWED_HOSTS=.vercel.app` et `CORS_ALLOWED_ORIGINS=https://mega-data-pi.vercel.app`, puis lancez `vercel --prod` depuis la racine du dépôt.
 
-```bash
-python3 -m pip install -r notebook/requirements-vercel-export.txt
-python3 notebook/export_vercel_artifacts.py
-vercel
-vercel --prod
-```
-
-`vercel` crée un déploiement Preview; `vercel --prod` publie le frontend et les fonctions API sur le domaine de production. Gardez le **Root Directory** du projet Vercel à `./`. La configuration racine utilise :
-
-- Installation : `npm ci --prefix app/frontend`
-- Build : `npm --prefix app/frontend run build`
-- Dossier publié : `app/frontend/dist`
-- Fonctions Python : `api/*.py`, avec les fichiers de `vercel_backend/`
-- Réécriture SPA vers `index.html` pour la navigation directe sur `/performance`
-
-L’API est de même origine que le frontend : aucune variable `VITE_API_BASE_URL` ni configuration CORS n’est requise. Si cette ancienne variable est encore configurée dans le projet Vercel, supprimez-la de tous les environnements :
-
-```bash
-vercel env remove VITE_API_BASE_URL --confirm-name VITE_API_BASE_URL
-```
-
-Vérifiez ensuite le déploiement :
-
-```bash
-curl -fsS https://mega-data.vercel.app/api/health
-curl -fsS https://mega-data.vercel.app/api/models
-```
-
-Le plan gratuit Vercel comporte des quotas et limites d’exécution; l’hébergement est gratuit dans ces limites, pas illimité.
-
-Le fichier [`app/frontend/vercel.json`](./frontend/vercel.json) reste disponible si vous créez un projet Vercel séparé dont le Root Directory est uniquement `app/frontend`. Pour le projet `mega-data` créé depuis la racine, utilisez le `vercel.json` racine.
+Vercel route `/api/*` vers Django et les autres chemins vers le frontend. L’API et le frontend sont de même origine; aucune URL d’API Vite séparée n’est nécessaire. Les services partagent un seul domaine et sont déployés ensemble.
 
 Les graphiques de comparaison, les huit images de matrice de confusion et les illustrations EDA sont copiés sous `app/frontend/public/performance/` et servis avec le frontend; ils ne nécessitent pas l’API d’inférence.
 
 ## Déployer le backend sur un hôte compatible Docker
 
-Le Dockerfile doit être construit depuis la racine du dépôt, afin d’inclure les artefacts versionnés `notebook/results/` :
+Le Dockerfile utilise `app/backend` comme contexte et y trouve ses propres artefacts :
 
 ```bash
-docker build -f app/backend/Dockerfile -t bbc-news-api .
+docker build -f app/backend/Dockerfile -t bbc-news-api app/backend
 ```
 
 Pour un essai local du conteneur, fournissez une clé Django secrète et l’origine frontend :
@@ -108,11 +77,11 @@ Pour l’hôte public, configurez ses variables d’environnement :
 |---|---|
 | `DJANGO_DEBUG` | `false` |
 | `DJANGO_SECRET_KEY` | Secret aléatoire propre à l’environnement, fourni par l’hôte; ne pas committer |
-| `DJANGO_ALLOWED_HOSTS` | Noms d’hôte de l’API, séparés par des virgules, sans `https://` |
+| `DJANGO_ALLOWED_HOSTS` | `.vercel.app` sur Vercel, ou les noms d’hôte de l’API séparés par des virgules |
 | `CORS_ALLOWED_ORIGINS` | Origine(s) frontend autorisée(s), avec protocole HTTPS, séparées par des virgules |
 | `PORT` | Port fourni par la plateforme; le conteneur utilise `8000` par défaut |
 
-Le conteneur installe Java 17, télécharge les ressources NLTK nécessaires et embarque `notebook/results`. L’API est exposée sur `/api/health/`, `/api/models/` et `/api/predict/`. La première inférence peut être lente en raison du démarrage du contexte Spark.
+Le conteneur installe Java 17, télécharge les ressources NLTK nécessaires et embarque `app/backend/notebook/results`. L’API est exposée sur `/api/health/`, `/api/models/` et `/api/predict/`. La première inférence peut être lente en raison du démarrage du contexte Spark.
 
 Prévoyez au moins 2 Go de mémoire disponible pour le processus Spark et davantage de marge pour le système; le démarrage initial et le chargement du modèle entraînent un délai à froid.
 
@@ -151,4 +120,4 @@ Les scores de classe sont les scores retournés par les classificateurs et ne so
 
 ## Limites de l’API publique
 
-L’API Vercel est une démonstration sans authentification ni limitation de débit applicative. Les quotas du plan Vercel limitent l’usage global, mais ne remplacent pas une protection contre les abus. La variante Django locale ou conteneurisée démarre Spark à la première prédiction et consomme davantage de ressources.
+L’API de démonstration n’a pas d’authentification ni de limitation de débit applicative. Les quotas du plan Vercel limitent l’usage global, mais ne remplacent pas une protection contre les abus.

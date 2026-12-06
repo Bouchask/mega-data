@@ -13,8 +13,8 @@ from .preprocessing import prepare_document
 
 
 LOGGER = logging.getLogger(__name__)
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-ARTIFACTS_DIR = PROJECT_ROOT / "notebook" / "results"
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS_DIR = BACKEND_ROOT / "notebook" / "results"
 
 MODEL_SPECS = [
     {
@@ -144,7 +144,7 @@ def _runtime():
         SparkSession.builder
         .master("local[2]")
         .appName("BBC-News-Classifier-API")
-        .config("spark.driver.memory", "2g")
+        .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "2g"))
         .config("spark.sql.shuffle.partitions", "4")
         .config("spark.ui.enabled", "false")
         .getOrCreate()

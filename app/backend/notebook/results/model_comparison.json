@@ -1,0 +1,66 @@
+[
+  {
+    "Experiment":"TF-IDF + Naive Bayes",
+    "Accuracy":0.9718969555,
+    "Precision Macro":0.9702467605,
+    "Recall Macro":0.9719599184,
+    "F1 Macro":0.9709291828,
+    "Training\/Prediction Time (s)":0.263821958
+  },
+  {
+    "Experiment":"TF-IDF + Variance Threshold + Naive Bayes",
+    "Accuracy":0.9718969555,
+    "Precision Macro":0.9702467605,
+    "Recall Macro":0.9719599184,
+    "F1 Macro":0.9709291828,
+    "Training\/Prediction Time (s)":0.244676875
+  },
+  {
+    "Experiment":"TF-IDF + Chi-square + Naive Bayes",
+    "Accuracy":0.9672131148,
+    "Precision Macro":0.9649164571,
+    "Recall Macro":0.9684884602,
+    "F1 Macro":0.9662384255,
+    "Training\/Prediction Time (s)":0.230541833
+  },
+  {
+    "Experiment":"TF-IDF + Chi-square + KNN",
+    "Accuracy":0.6955503513,
+    "Precision Macro":0.8251987923,
+    "Recall Macro":0.6657867769,
+    "F1 Macro":0.6891137576,
+    "Training\/Prediction Time (s)":0.139755542
+  },
+  {
+    "Experiment":"TF-IDF + KNN",
+    "Accuracy":0.6791569087,
+    "Precision Macro":0.8133363276,
+    "Recall Macro":0.6399019953,
+    "F1 Macro":0.6479803745,
+    "Training\/Prediction Time (s)":1.80862925
+  },
+  {
+    "Experiment":"TF-IDF + Variance Threshold + KNN",
+    "Accuracy":0.6791569087,
+    "Precision Macro":0.8133363276,
+    "Recall Macro":0.6399019953,
+    "F1 Macro":0.6479803745,
+    "Training\/Prediction Time (s)":0.189516375
+  },
+  {
+    "Experiment":"LDA + KNN",
+    "Accuracy":0.5995316159,
+    "Precision Macro":0.5840884474,
+    "Recall Macro":0.5821872131,
+    "F1 Macro":0.5816177381,
+    "Training\/Prediction Time (s)":0.059590875
+  },
+  {
+    "Experiment":"LDA + Naive Bayes",
+    "Accuracy":0.5667447307,
+    "Precision Macro":0.6449346687,
+    "Recall Macro":0.5359519444,
+    "F1 Macro":0.5142872183,
+    "Training\/Prediction Time (s)":0.11486275
+  }
+]

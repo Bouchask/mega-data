@@ -1,22 +1,23 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm ci --prefix app/frontend",
-  "buildCommand": "npm --prefix app/frontend run build",
-  "outputDirectory": "app/frontend/dist",
-  "functions": {
-    "api/*.py": {
-      "excludeFiles": "{app,notebook,vercel_backend/tests}/**",
-      "includeFiles": "vercel_backend/**"
+  "services": {
+    "frontend": {
+      "root": "app/frontend"
+    },
+    "backend": {
+      "root": "app/backend",
+      "entrypoint": "Dockerfile",
+      "runtime": "container"
     }
   },
   "rewrites": [
     {
-      "source": "/api/:endpoint",
-      "destination": "/api/:endpoint.py"
+      "source": "/api/(.*)",
+      "destination": { "service": "backend" }
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": { "service": "frontend" }
     }
   ]
 }

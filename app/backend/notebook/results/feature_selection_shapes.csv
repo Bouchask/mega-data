@@ -1,0 +1,4 @@
+method,train_shape,test_shape
+Toutes les features TF-IDF,"(1700, 10000)","(427, 10000)"
+Variance Threshold,"(1700, 10000)","(427, 10000)"
+Chi-square,"(1700, 3000)","(427, 3000)"

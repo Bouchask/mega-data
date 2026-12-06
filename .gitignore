@@ -30,3 +30,4 @@ derby.log
 _uv/
 pyproject.toml
 uv.lock
+.env*
