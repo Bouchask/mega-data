@@ -1,48 +1,42 @@
 # Backend Django — BBC News Classifier
 
-API locale utilisant les modèles déjà entraînés et sauvegardés dans `../../notebook/results`.
+API de prédiction qui charge les modèles entraînés dans `notebook/results`. Le backend utilise Django, PySpark/Java 17 et les artefacts de prétraitement sauvegardés.
 
-## Installation
+## Développement local
 
 Depuis `app/backend` :
 
 ```bash
 python3 -m pip install --user -r requirements.txt
-python3 -m pip install --user ipykernel
-```
-
-Le backend utilise le Python local, sans virtual environment. Java 17 doit être accessible à PySpark.
-
-Installer les ressources nécessaires à la lemmatisation une fois :
-
-```bash
-python3 - <<'PY'
-import nltk
-for package in [
-    "wordnet",
-    "omw-1.4",
-    "averaged_perceptron_tagger",
-    "averaged_perceptron_tagger_eng",
-]:
-    nltk.download(package, quiet=True)
-PY
-```
-
-## Lancement
-
-Depuis la racine du dossier `app/backend` :
-
-```bash
+python3 manage.py check
 python3 manage.py runserver 127.0.0.1:8000
 ```
 
-Le premier appel `/api/predict/` charge Spark et les artefacts en mémoire, il peut donc prendre quelques secondes. Garder ce terminal actif pendant les tests.
+Le premier appel `/api/predict/` initialise Spark et peut prendre quelques secondes.
+
+## Hébergement de l’API
+
+L’interface est prévue pour Vercel, mais le backend Spark doit être déployé séparément sur un hôte compatible Docker avec Java 17. Construisez le conteneur depuis la racine du dépôt afin d’y inclure les modèles :
+
+```bash
+docker build -f app/backend/Dockerfile -t bbc-news-api .
+```
+
+Variables d’environnement requises en production :
+
+- `DJANGO_DEBUG=false`
+- `DJANGO_SECRET_KEY` : secret généré et configuré dans l’hébergeur, jamais committé
+- `DJANGO_ALLOWED_HOSTS` : noms d’hôtes de l’API, séparés par des virgules
+- `CORS_ALLOWED_ORIGINS` : origines exactes du frontend, séparées par des virgules
+- `PORT` : port fourni par le service
+
+Le conteneur inclut Java 17, les ressources NLTK et les artefacts existants. Voir [`../README.md`](../README.md) pour le raccordement à Vercel et les exemples complets.
 
 ## API
 
 - `GET /api/health/` — état du backend et présence des artefacts
-- `GET /api/models/` — modèles persistés disponibles et métriques de test du notebook
-- `POST /api/predict/` — prédiction d’un article
+- `GET /api/models/` — modèles persistés disponibles et métriques de test
+- `POST /api/predict/` — prédiction d’un article en anglais
 
 Exemple :
 
@@ -52,6 +46,8 @@ curl -X POST http://127.0.0.1:8000/api/predict/ \
   -d '{"model_id":"tfidf_nb","title":"Example headline","content":"Article body text"}'
 ```
 
-Réponse : catégorie prédite, score estimé et scores par classe. Ces scores ne sont pas des probabilités calibrées.
+La réponse contient une catégorie, un score estimé et les scores par classe; ces scores ne sont pas calibrés comme des probabilités.
 
-Les classificateurs LDA ne sont pas exposés car la notebook ne sauvegardait pas le `CountVectorizer` entraîné pour LDA; reconstruire un vocabulaire différent donnerait des prédictions incorrectes.
+L’API de démonstration n’a pas d’authentification ni de limite de débit intégrée. CORS n’est pas un contrôle d’accès contre les appels directs : ajoutez une limite de requêtes ou une protection anti-abus au niveau de l’hébergeur avant une exposition publique.
+
+Les classificateurs LDA ne sont pas exposés : le `CountVectorizer` LDA ajusté n’a pas été sauvegardé, et réajuster un autre vocabulaire donnerait des caractéristiques incompatibles.

@@ -10,6 +10,7 @@ import {
   Newspaper,
   Sparkles,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const CATEGORY_DETAILS = {
   business: { label: "Business", color: "#78d8ba", number: "01" },
@@ -38,11 +39,11 @@ export default function App() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/models/").then(async (response) => {
+      fetch("/api/models").then(async (response) => {
         if (!response.ok) throw new Error("Impossible de charger les modèles du backend.");
         return response.json();
       }),
-      fetch("/api/health/").then((response) => response.json()),
+      fetch("/api/health").then((response) => response.json()),
     ])
       .then(([modelData, healthData]) => {
         if (!active) return;
@@ -51,7 +52,7 @@ export default function App() {
         setModelId(available[0]?.id ?? "");
         setHealth(healthData.status === "ok" ? "online" : "offline");
         if (available.length === 0) {
-          setApiError("Aucun artefact de modèle trouvé dans notebook/results.");
+          setApiError("Aucun modèle n’est publié avec l’API.");
         }
       })
       .catch((error) => {
@@ -83,7 +84,7 @@ export default function App() {
     setResult(null);
     setPredicting(true);
     try {
-      const response = await fetch("/api/predict/", {
+      const response = await fetch("/api/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model_id: modelId, title, content }),
@@ -119,8 +120,12 @@ export default function App() {
         <div className="topbar-meta">
           <span className={`service-status ${health}`}>
             <i />
-            {health === "online" ? "API locale connectée" : health === "checking" ? "Connexion…" : "API hors ligne"}
+            {health === "online" ? "API connectée" : health === "checking" ? "Connexion…" : "API hors ligne"}
           </span>
+          <nav className="top-navigation" aria-label="Navigation principale">
+            <Link to="/">Classifier</Link>
+            <Link to="/performance">Performances</Link>
+          </nav>
           <span className="course-tag">MÉGADONNÉES · GROUPE 29</span>
         </div>
       </header>
@@ -253,7 +258,7 @@ export default function App() {
                 <CircleAlert size={20} />
                 <span className="section-index">ERREUR DE SERVICE</span>
                 <p>{apiError}</p>
-                <span className="error-hint">Vérifiez que le backend Django fonctionne sur le port 8000.</span>
+                <span className="error-hint">Vérifiez que l’API et ses artefacts de modèles sont disponibles.</span>
               </div>
             )}
 
@@ -308,7 +313,7 @@ export default function App() {
 
       <footer className="footer">
         <span>PROJET MÉGADONNÉES · YAHYA BOUCHAK · GROUPE 29</span>
-        <span>PRÉDICTIONS LOCALES · MODÈLES PRÉ-ENTRAÎNÉS</span>
+        <span>PRÉDICTIONS VIA API · MODÈLES PRÉ-ENTRAÎNÉS</span>
       </footer>
     </main>
   );

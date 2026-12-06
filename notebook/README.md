@@ -18,7 +18,9 @@ flowchart TD
     M --> Q["Évaluation<br/>accuracy, précision/rappel/F1 macro,<br/>matrices de confusion"]
     M --> R["results/<br/>modèles Spark et joblib"]
     Q --> R
-    R --> A["app/backend<br/>prédiction d’articles"]
+    R --> A["Export portable<br/>Vercel Functions"]
+    A --> V["vercel_backend/artifacts<br/>6 modèles TF-IDF"]
+    R --> D["app/backend<br/>Django + Spark local"]
 ```
 
 ## Données
@@ -74,6 +76,21 @@ Les métriques mesurent les performances sur le jeu de test retenu dans cette ex
 `results/` contient les modèles Spark, les objets scikit-learn/joblib, les résultats CSV, les matrices de confusion et les graphiques. Le backend charge notamment le pipeline TF-IDF, le modèle d’indexation des catégories, le sélecteur Chi-square, le sélecteur de variance et les six classificateurs TF-IDF.
 
 Les résultats LDA sont inclus dans le rapport, mais les modèles LDA ne sont pas proposés par l’application : le CountVectorizer LDA ajusté n’a pas été sauvegardé. Un nouveau vectoriseur ne produirait pas les mêmes indices de caractéristiques que ceux attendus par ces modèles.
+
+### Export des modèles pour Vercel
+
+Les fonctions Python Vercel n’embarquent pas Java/Spark. Le script `export_vercel_artifacts.py` lit les artefacts Spark sauvegardés et produit des données d’inférence portables dans `../vercel_backend/artifacts/` : vocabulaire et poids TF-IDF, index des classes, sélecteur Chi-square, paramètres Naive Bayes, catalogue et fichiers joblib KNN. Les ressources NLTK nécessaires sont également incluses à cet emplacement. Ces artefacts représentent les transformations apprises; l’export ne réentraîne pas les modèles.
+
+Depuis la racine du dépôt, exécutez l’export lorsque les artefacts Spark source ont été créés ou mis à jour :
+
+```bash
+python3 -m pip install -r notebook/requirements-vercel-export.txt
+python3 notebook/export_vercel_artifacts.py
+```
+
+Le déploiement Vercel nécessite que `vercel_backend/artifacts/` et `vercel_backend/nltk_data/` soient présents et inclus dans le projet déployé. Les fonctions sont dans `api/`; `requirements.txt` à la racine déclare leurs dépendances légères.
+
+La page `/performance` de l’application présente les huit expériences et leurs matrices de confusion à partir des résultats enregistrés. Une anomalie est signalée pour les matrices LDA : leurs totaux par classe diffèrent de ceux des autres expériences et doivent être revérifiés avant une interprétation par catégorie.
 
 ## Exécuter le notebook
 
