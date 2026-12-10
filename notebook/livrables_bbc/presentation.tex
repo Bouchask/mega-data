@@ -3,124 +3,350 @@
 \setmainfont{lmroman10-regular.otf}
 \setsansfont{lmsans10-regular.otf}
 \usepackage[french]{babel}
-\usepackage{graphicx,booktabs}
+\usepackage{graphicx,booktabs,array}
 \usetheme{Madrid}
+\definecolor{bbcblue}{HTML}{174A75}
+\definecolor{bbcturquoise}{HTML}{168C95}
+\definecolor{softblue}{HTML}{EAF2F8}
+\definecolor{darkgray}{HTML}{384B5C}
+\setbeamercolor{structure}{fg=bbcblue}
+\setbeamercolor{title}{fg=white,bg=bbcblue}
+\setbeamercolor{frametitle}{fg=white,bg=bbcblue}
+\setbeamercolor{palette primary}{fg=white,bg=bbcblue}
+\setbeamercolor{palette secondary}{fg=white,bg=bbcturquoise}
+\setbeamercolor{palette tertiary}{fg=white,bg=bbcblue!80!black}
+\setbeamercolor{block title}{fg=white,bg=bbcblue}
+\setbeamercolor{block body}{fg=darkgray,bg=softblue}
+\setbeamercolor{block title alerted}{fg=white,bg=bbcturquoise}
+\setbeamercolor{block body alerted}{fg=darkgray,bg=bbcturquoise!8!white}
 \setbeamertemplate{navigation symbols}{}
-\setbeamertemplate{footline}{}
 \setbeameroption{hide notes}
-\setbeamerfont{institute}{size=\small}
-\setbeamerfont{title}{size=\Large}
-\setbeamerfont{date}{size=\small}
-\setbeamerfont{author}{size=\small}
-\title{Classification thématique\\ d'articles BBC News}
-\subtitle{TF--IDF, LDA, sélection de variables et KNN-LSH Spark}
-\author{Yahya Bouchak}
-\institute{Master SIIA -- Systèmes d'information et intelligence artificielle\\Encadrants : Pr. Youness Khourdifi\\et Pr. Noutaila Benzala}
-\date{Année universitaire 2025--2026}
+\setbeamertemplate{footline}{\leavevmode\hbox{\begin{beamercolorbox}[wd=.76\paperwidth,ht=2.5ex,dp=1ex,leftskip=.45cm]{author in head/foot}\scriptsize Yahya BOUCHAK\quad $\cdot$\quad Master SIIA\end{beamercolorbox}\begin{beamercolorbox}[wd=.24\paperwidth,ht=2.5ex,dp=1ex,rightskip=.45cm plus1fil]{date in head/foot}\scriptsize\insertframenumber\,/\,\inserttotalframenumber\end{beamercolorbox}}}
+\setbeamersize{text margin left=.48cm,text margin right=.48cm}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{normal text}{size=\small}
+\setlength{\parskip}{3pt}
+\newcommand{\pill}[1]{\colorbox{bbcblue!10}{\textcolor{bbcblue}{\scriptsize\bfseries\strut\ #1\ }}}
+\newcommand{\card}[2]{\begin{block}{#1}#2\end{block}}
+\newcommand{\timing}[1]{}
+\title[Classification BBC News]{Classification d’articles BBC News\\[.25em]\large Projet Big Data et Machine Learning}
+\subtitle{Apache Spark · NLP · Spark MLlib}
+\author{Yahya BOUCHAK}
+\institute{Master SIIA — Systèmes d’Information et Intelligence Artificielle}
+\date{Soutenance de projet}
 \begin{document}
-\begin{frame}\titlepage\note{20 s. Présenter le sujet comme une tâche de classement de rubriques éditoriales, sans parler de détection de fausses nouvelles.}
+
+% 1 — ouverture
+\begin{frame}[plain]
+\titlepage
+\begin{center}\pill{BIG DATA}\hspace{.25cm}\pill{NLP}\hspace{.25cm}\pill{CLASSIFICATION MULTICLASSE}\end{center}
+
 \end{frame}
-\begin{frame}{Plan de la présentation}
-\note{Minutage orateur caché : titre 20 s; plan 20 s; corpus 1 min; pipeline 1 min; représentations 1 min; LSH 1 min 30; modules Spark 1 min 15; résultats 1 min 30; interprétation 1 min; usages et conclusion 1 min 30. Total : environ 10 min 25 s.}
-\begin{enumerate}
-\item Problématique et corpus
-\item Pipeline et représentations
-\item KNN distribué par LSH
-\item Résultats comparatifs
-\item Erreurs, usages et conclusion
-\end{enumerate}
-\note{20 s. Annoncer le fil de l’oral et les trois résultats à retenir : corpus, méthode distribuée, comparaison des scores.}
-\end{frame}
-\begin{frame}{Problématique et données}
-\begin{block}{Objectif}
-Prédire la rubrique d'un article BBC parmi cinq classes : business, entertainment, politics, sport et tech.
-\end{block}
-\begin{itemize}
-\item Corpus initial : 2 225 articles BBC, 2004--2005.
-\item 98 doublons titre--contenu--catégorie retirés; corpus analysé : 2 127.
-\item Séparation stratifiée 80/20 : 1 700 train, 427 test.
-\item Variable cible : catégorie; entrées : titre et corps.
-\end{itemize}
-\note{1 min. Le corpus est petit mais riche en vocabulaire. Les 98 doublons exacts de contenu ont été retirés selon le triplet titre-contenu-catégorie. La stratification conserve les proportions des classes dans le test.}
-\end{frame}
-\begin{frame}{Pipeline de traitement}
-\small
-\centering
-\begin{tabular}{c}\toprule
-Texte brut : titre + contenu\\$\downarrow$\\Nettoyage et lemmatisation\\$\downarrow$\\TF--IDF ou comptes + LDA (5 thèmes)\\$\downarrow$\\Sélection : variance ou $\chi^2$\\$\downarrow$\\KNN-LSH Spark ou Naive Bayes\\$\downarrow$\\Évaluation : accuracy et F1 macro\\\bottomrule
-\end{tabular}
-\vspace{0.3cm}
-\small Toutes les transformations finales sont ajustées sur train; le test est réservé à la mesure finale.
-\note{1 min. Expliquer le pipeline de gauche à droite. Le point méthodologique est que les paramètres appris par les transformations proviennent du train. Le test ne participe qu’à l’évaluation finale.}
-\end{frame}
-\begin{frame}{Représentations et sélection}
-\begin{columns}
-\column{.5\textwidth}\textbf{TF--IDF}\begin{itemize}\item Vocabulaire limité à 10 000 termes.\item Met en valeur les termes discriminants.\item Représentation creuse de grande dimension.\end{itemize}
-\column{.5\textwidth}\textbf{LDA et sélection}\begin{itemize}\item LDA : 5 proportions thématiques latentes.\item Variance : retire les termes constants.\item $\chi^2$ : conserve les 3 000 termes liés aux classes.\end{itemize}
+
+% 2 — trajectoire
+\section{Cadrage et données}
+\begin{frame}{Fil conducteur de la présentation}
+\begin{columns}[T,onlytextwidth]
+\column{.32\textwidth}\card{01 · Le besoin}{Problème, objectifs et corpus BBC.}
+\column{.32\textwidth}\card{02 · La chaîne Big Data}{Ingestion, NLP, représentations et modèles Spark.}
+\column{.32\textwidth}\card{03 · Les preuves}{Protocole expérimental, résultats, erreurs et limites.}
 \end{columns}
-\note{1 min. TF-IDF donne un poids élevé aux termes discriminants. LDA réduit chaque document à cinq proportions de thèmes; ces thèmes latents ne sont pas nécessairement les cinq classes. Le seuil de variance est non supervisé, le chi-deux exploite les labels d’entraînement.}
-\end{frame}
-\begin{frame}{KNN-LSH dans Spark}
-\begin{itemize}
-\item MLlib ne fournit pas un classifieur KNN natif.
-\item \texttt{BucketedRandomProjectionLSH} ajuste des projections aléatoires pour la distance euclidienne.
-\item Une jointure distribuée des buckets génère les candidats train--requête.
-\item Spark calcule les distances exactes dans les buckets, garde les K voisins et vote majoritairement.
-\item Réglage train-only : 3 plis, $K\in\{3,5,7,9\}$, deux configurations bucket/tables; critère principal : F1 macro moyen.
-\end{itemize}
-\begin{alertblock}{Limite}
-La recherche est approximative : les vrais voisins ne partagent pas nécessairement un bucket.
+\vspace{.55cm}
+\begin{alertblock}{Question de recherche}
+Quelle combinaison de représentation et de classifieur prédit le mieux les cinq rubriques sur des articles non vus ?
 \end{alertblock}
-\note{1 min 30. MLlib ne contient pas de classifieur KNN prêt à l’emploi. Nous composons donc le classifieur avec l’estimateur LSH et des opérations DataFrame. Les collisions de buckets fournissent des candidats; leur distance est ensuite recalculée exactement, puis un vote choisit la classe.}
+\timing{35 s}
 \end{frame}
-\begin{frame}{Articulation des modules Spark}
-\small
-\begin{itemize}
-\item \textbf{Spark SQL / DataFrame} : conserve les articles, vecteurs, identifiants et labels en tables distribuées.
-\item \textbf{Spark ML} : Tokenizer, CountVectorizer, IDF, LDA et sélecteurs transforment les colonnes; les estimateurs sont ajustés sur train.
-\item \textbf{MLlib classification} : NaiveBayes entraîne et prédit directement sur DataFrames.
-\item \textbf{MLlib LSH + SQL} : BucketedRandomProjectionLSH hache les vecteurs; jointures, fonctions SQL, fenêtres et agrégations réalisent voisinage et vote.
-\end{itemize}
-\begin{block}{Chaîne de dépendance}
-DataFrame texte $\rightarrow$ Pipeline de caractéristiques $\rightarrow$ vecteur $\rightarrow$ modèle $\rightarrow$ prédictions et métriques
+
+% 3 — problème
+\begin{frame}{Besoin métier et objectifs scientifiques}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\begin{block}{Cas d’usage visé}
+Proposer une rubrique pour faciliter le tri des dépêches et l’indexation d’archives éditoriales.
 \end{block}
-\note{1 min 15. Spark SQL fournit les lignes distribuées; les transformers construisent les variables; les modèles consomment ces variables. Pour KNN, la recherche LSH est un estimateur MLlib, mais le vote majoritaire est notre logique SQL. Ici Spark tourne sur un Mac en mode local à deux tâches; la même forme DataFrame peut être distribuée sur un cluster.}
-\end{frame}
-\begin{frame}{Résultats}
-\small
-\begin{table}\centering\begin{tabular}{lrr}\toprule Expérience & Accuracy & F1 macro\\\midrule
-TF--IDF + Naive Bayes & 97,19\% & \textbf{0,9709}\\
-TF--IDF + variance + Naive Bayes & 97,19\% & 0,9709\\
-TF--IDF + $\chi^2$ + Naive Bayes & 96,72\% & 0,9662\\
-TF--IDF + $\chi^2$ + KNN-LSH & 72,37\% & \textbf{0,7148}\\
-TF--IDF + KNN-LSH & 71,90\% & 0,7011\\
-LDA + KNN-LSH & 61,12\% & 0,5972\\
-LDA + Naive Bayes & 56,67\% & 0,5143\\\bottomrule\end{tabular}\end{table}
-\begin{center}\includegraphics[width=.62\linewidth,height=.23\textheight,keepaspectratio]{figures/f1_macro_comparison.png}\end{center}
-\note{1 min 30. Le modèle Bayes TF-IDF est proche de 97 \% sur les trois métriques macro. Le meilleur KNN-LSH est le chi-deux, mais reste environ 0,256 de F1 macro sous le meilleur NB. Ne comparez pas les temps CV à ceux du seul entraînement final.}
-\end{frame}
-\begin{frame}{Interprétation}
+\begin{block}{Entrée et sortie}
+Entrée : titre + contenu.\par Sortie : business, entertainment, politics, sport ou tech.
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Objectifs du projet}
 \begin{itemize}
-\item TF--IDF + Naive Bayes domine : les mots spécifiques de rubrique sont très informatifs.
-\item $\chi^2$ améliore le KNN-LSH : F1 macro de 0,7011 à 0,7148.
-\item Variance Threshold ne change pas les scores : peu de variables utiles sont constantes.
-\item LDA compresse les indices lexicaux; ses thèmes ne coïncident pas forcément avec les rubriques éditoriales.
+\item Construire un pipeline NLP traçable.
+\item Exploiter Spark SQL et Spark MLlib.
+\item Comparer TF--IDF et LDA, sélection de variables, KNN-LSH et Naive Bayes.
+\item Évaluer avec des métriques macro et les erreurs par classe.
 \end{itemize}
-\begin{center}\includegraphics[width=.34\linewidth]{figures/tf-idf__chi-square__knn_confusion.png}\hspace{.04\linewidth}\includegraphics[width=.34\linewidth]{figures/tf-idf__naive_bayes_confusion.png}\end{center}
-\note{1 min. La sélection supervisée aide KNN parce qu’elle retire des dimensions qui brouillent la distance. La même réduction ne favorise pas Naive Bayes, qui exploite beaucoup de termes informatifs. Les thèmes LDA capturent une structure différente des labels éditoriaux.}
+\end{block}
+\end{columns}
+
 \end{frame}
-\begin{frame}{Usages, limites et conclusion}
-\tiny
-\setlength{\itemsep}{2pt}
+
+% 4 — corpus
+\begin{frame}{Jeu de données et répartition des rubriques}
+\begin{columns}[T,onlytextwidth]
+\column{.58\textwidth}\centering\includegraphics[width=\linewidth,height=.62\textheight,keepaspectratio]{figures/eda_class_distribution.png}
+\column{.38\textwidth}
+\begin{block}{Corpus source}2 225 articles BBC, période 2004–2005; champs catégorie, filename, titre et contenu.\end{block}
+\begin{block}{Après déduplication}98 doublons du triplet titre–contenu–catégorie retirés; 2 127 articles conservés.\end{block}
+\begin{block}{Cible}Cinq classes. Le graphique montre la distribution mesurée après déduplication.\end{block}
+\end{columns}
+
+\end{frame}
+
+% 5 — EDA
+\begin{frame}{EDA : longueur des textes et vocabulaire}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}\centering\textbf{Longueurs des articles}\par\vspace{.1cm}\includegraphics[width=\linewidth,height=.56\textheight,keepaspectratio]{figures/eda_article_lengths.png}
+\column{.5\textwidth}\centering\textbf{Mots les plus fréquents}\par\vspace{.1cm}\includegraphics[width=\linewidth,height=.56\textheight,keepaspectratio]{figures/eda_top_words.png}
+\end{columns}
+\vspace{.1cm}\centering\small Les textes varient en taille; les fréquences brutes décrivent le corpus sans encore mesurer le pouvoir discriminant.
+
+\end{frame}
+
+% 6 — qualité
+\begin{frame}{Ingestion et qualité : de TSV à DataFrame Spark}
+\begin{columns}[T,onlytextwidth]
+\column{.32\textwidth}\card{1 · Lecture}{Le fichier finit par .csv, mais il est délimité par tabulations. Pandas lit le TSV puis crée le DataFrame Spark.}
+\column{.32\textwidth}\card{2 · Contrôles}{Schéma à quatre colonnes; le notebook compte les valeurs manquantes et les doublons avant le traitement.}
+\column{.32\textwidth}\card{3 · Nettoyage}{98 doublons sur titre + contenu + catégorie sont retirés. `filename` reste une métadonnée, hors des caractéristiques.}
+\end{columns}
+\vspace{.35cm}
+\begin{alertblock}{Résultat qualité}
+2 127 lignes dédupliquées sont utilisées pour la préparation des textes et le split stratifié.
+\end{alertblock}
+\timing{40 s}
+\end{frame}
+
+% 7 — architecture de bout en bout
+\begin{frame}{Architecture logique : entrée, traitement, décision}
+\centering\scriptsize
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering Fichier\\BBC TSV}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering Ingestion\\Pandas/Spark}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering Spark SQL\\qualité}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering NLP\\texte prêt}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering TF--IDF\\ou LDA}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering MLlib\\NB/KNN}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering Test\\427 docs}} $\rightarrow$
+\colorbox{softblue}{\parbox[c][.85cm][c]{1.15cm}{\centering Rubrique\\prédite}}
+\vspace{.55cm}
+\begin{block}{Principe de reproductibilité}
+Le vocabulaire, l’IDF, les sélecteurs et les modèles sont ajustés côté entraînement puis appliqués à l’évaluation.
+\end{block}
+
+\end{frame}
+
+% 8 — workflow NLP
+\section{Chaîne Big Data et méthodes}
+\begin{frame}{Prétraitement NLP : normaliser sans perdre le sens}
+\centering\scriptsize
+\colorbox{softblue}{Titre + contenu} $\rightarrow$ \colorbox{softblue}{HTML / URL / entités} $\rightarrow$ \colorbox{softblue}{minuscules / lettres} $\rightarrow$ \colorbox{softblue}{tokens ≥ 2 / stopwords} $\rightarrow$ \colorbox{softblue}{POS tagging} $\rightarrow$ \colorbox{softblue}{lemmatisation WordNet}
+\vspace{.45cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\begin{block}{Pourquoi ces étapes ?}Réduire le bruit, ramener les variantes morphologiques à une forme canonique et préparer les termes pour la vectorisation.\end{block}
+\column{.48\textwidth}\begin{alertblock}{Implémentation réelle}Les 2 127 textes dédupliqués sont traités côté Pandas avec NLTK pour éviter un problème de sérialisation UDF; Spark prend le relais pour le pipeline de modèles.\end{alertblock}
+\end{columns}
+
+\end{frame}
+
+% 9 — Spark avancé
+\begin{frame}{Architecture d’exécution : Spark dans ce projet}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\begin{block}{Composants mobilisés}
 \begin{itemize}
-\item Corpus ancien, anglais, propre au style éditorial BBC; test unique de 427 articles.
-\item LSH approxime les voisins; l'espace TF--IDF creux et de grande dimension pénalise la distance euclidienne.
-\item Naive Bayes : CV interne moins stricte, car les transformations sont ajustées avant les plis; résultat test externe conservé, mais tuning à renforcer.
-\item Conclusion : TF--IDF + Naive Bayes est le meilleur modèle (F1 macro 0,9709); KNN-LSH Spark constitue une comparaison distribuée utile mais moins performante.
-\item En pratique : pré-trier les articles entrants vers les bonnes équipes, aider l'indexation d'archives et produire des statistiques éditoriales; un journaliste garde la validation finale.
-\item Suites : validation répétée, n-grammes, baseline linéaire et mesure du rappel de voisins LSH.
+\item Spark DataFrame / Spark SQL : agrégations, jointures, fenêtres.
+\item Spark MLlib : tokenizer, CountVectorizer, IDF, LDA, sélecteurs, Naive Bayes, LSH.
+\item Python : préparation NLTK et métriques scikit-learn pour certaines étapes.
 \end{itemize}
-\vfill\centering\Large Merci -- Questions ?
-\note{1 min 30. Exemple réel : une rédaction peut router les dépêches entrantes vers une file business, sport ou politique, puis indexer ses archives. Il s’agit d’aide au tri, pas de modération ni de vérification factuelle. Les articles actuels peuvent dériver du corpus de 2004-2005, donc un déploiement demande surveillance et réentraînement. Terminer avec le résultat principal et les limites.}
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Configuration observée}
+\begin{itemize}
+\item Spark 4.0.5, Java 17.
+\item Exécution locale : \texttt{local[2]}.
+\item Mémoire pilote configurée à 4 Go.
+\item Pipeline réutilisable entre train et test.
+\end{itemize}
+\end{block}
+\end{columns}
+\begin{alertblock}{Lecture Big Data}
+Le code s’appuie sur les API distribuables de Spark, mais les résultats présentés proviennent d’une exécution locale, pas d’un cluster multi-nœuds.
+\end{alertblock}
+
+\end{frame}
+
+% 10 TFIDF
+\begin{frame}{TF--IDF : transformer le texte en caractéristiques}
+\centering\small
+\colorbox{softblue}{Texte préparé} $\longrightarrow$ \colorbox{softblue}{RegexTokenizer} $\longrightarrow$ \colorbox{softblue}{StopWordsRemover} $\longrightarrow$ \colorbox{softblue}{CountVectorizer} $\longrightarrow$ \colorbox{softblue}{IDF} $\longrightarrow$ \colorbox{softblue}{vecteur creux}
+\vspace{.45cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\begin{block}{Paramètres observés}Vocabulaire maximal : 10 000 termes; minDF = 2. Les étapes apprenantes sont ajustées sur train.\end{block}
+\column{.48\textwidth}\begin{block}{Intuition}TF mesure la fréquence dans l’article; IDF diminue le poids des mots courants dans le corpus.\end{block}
+\end{columns}
+\begin{alertblock}{Sortie}
+Une représentation creuse qui conserve les termes précis associés aux rubriques.
+\end{alertblock}
+
+\end{frame}
+
+% 11 LDA
+\begin{frame}{LDA : représenter les documents par thèmes latents}
+\begin{columns}[T,onlytextwidth]
+\column{.32\textwidth}\card{Entrée}{Comptes de termes; vocabulaire jusqu’à 5 000 mots; minDF = 2.}
+\column{.32\textwidth}\card{Apprentissage}{Spark MLlib LDA; 5 thèmes; 30 itérations; graine 42.}
+\column{.32\textwidth}\card{Sortie}{Distribution de probabilité de chaque article sur les cinq thèmes.}
+\end{columns}
+\vspace{.4cm}
+\begin{block}{Exemples des mots dominants observés}
+sport : game, win, player\quad $\cdot$\quad culture : award, song, band\quad $\cdot$\quad affaires : company, oil, bank
+\end{block}
+\small LDA n’utilise pas les étiquettes pour découvrir les thèmes; thèmes et rubriques ne sont donc pas alignés par construction.
+\timing{40 s}
+\end{frame}
+
+% 12 sélection
+\begin{frame}{Sélection de caractéristiques : deux logiques différentes}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\begin{block}{Variance Threshold · seuil 0}Non supervisé : retire les colonnes constantes sans consulter la cible. Dimensions observées : 10 000 avant et après.\end{block}
+\column{.48\textwidth}\begin{block}{Chi-square · 3 000 variables}Supervisé : classe les termes selon leur association à la rubrique; retient les 3 000 meilleurs.\end{block}
+\end{columns}
+\vspace{.35cm}\centering
+\pill{TF--IDF : 10 000}\quad$\rightarrow$\quad\pill{Variance : 10 000}\qquad\pill{Chi-square : 3 000}
+\begin{alertblock}{Effet mesuré}
+Variance ne change aucun score. Chi-square fait passer le F1 KNN de 0,7011 à 0,7148, mais le F1 NB descend de 0,9709 à 0,9662.
+\end{alertblock}
+
+\end{frame}
+
+% 13 KNN
+\begin{frame}{KNN : prédire par proximité et vote majoritaire}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}
+\begin{block}{Séquence de prédiction}
+\centering\colorbox{softblue}{Vecteur requête} $\rightarrow$ \colorbox{softblue}{distances} $\rightarrow$ \colorbox{softblue}{K voisins} $\rightarrow$ \colorbox{softblue}{vote de classe}
+\end{block}
+\column{.46\textwidth}
+\begin{block}{Implémentation du projet}
+Distance euclidienne exacte parmi les candidats; vote majoritaire; les égalités sont départagées par distance puis indice de classe.
+\end{block}
+\end{columns}
+\begin{alertblock}{Point important}
+MLlib ne fournit pas ici un classifieur KNN prêt à l’emploi : le notebook assemble LSH, Spark SQL et la logique de vote.
+\end{alertblock}
+
+\end{frame}
+
+% 14 LSH
+\begin{frame}{LSH : recherche approximative des voisins dans Spark}
+\centering\scriptsize
+\colorbox{softblue}{Vecteurs train} $\rightarrow$ \colorbox{softblue}{projections aléatoires} $\rightarrow$ \colorbox{softblue}{hashes / buckets} $\rightarrow$ \colorbox{softblue}{jointure des buckets} $\rightarrow$ \colorbox{softblue}{distances exactes candidats} $\rightarrow$ \colorbox{softblue}{top K + vote}
+\vspace{.4cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\begin{block}{Recherche CV train}K = 3, 5, 7 ou 9; couples (bucketLength, tables) : (1, 3) et (2, 5); 3 plis stratifiés.\end{block}
+\column{.48\textwidth}\begin{alertblock}{Limite d’approximation}Des voisins réels peuvent ne partager aucun bucket. En absence de candidat, le code prédit la classe majoritaire train.\end{alertblock}
+\end{columns}
+
+\end{frame}
+
+% 15 NB
+\begin{frame}{Naive Bayes multinomial : un classifieur lexical efficace}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\begin{block}{Idée de Bayes}
+\centering\large Probabilité après observation\par\normalsize Probabilité a priori multipliée par la vraisemblance des termes; choisir la classe la plus probable.
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Dans cette étude}
+Naive Bayes multinomial de Spark MLlib; entrées TF--IDF ou distribution LDA; lissage réglé sur l’entraînement.
+\end{block}
+\begin{block}{Atout observé}
+Très rapide et très précis sur les termes distinctifs de ce corpus.
+\end{block}
+\end{columns}
+
+\end{frame}
+
+% 16 méthodologie
+\section{Protocole et résultats}
+\begin{frame}{Protocole : séparer réglage et évaluation}
+\centering\small
+\colorbox{softblue}{2 127 nettoyés} $\rightarrow$ \colorbox{softblue}{split stratifié 1 700 / 427} $\rightarrow$ \colorbox{softblue}{CV interne sur train} $\rightarrow$ \colorbox{softblue}{réajustement train} $\rightarrow$ \colorbox{softblue}{test une fois}
+\vspace{.45cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\begin{block}{KNN-LSH}3 plis stratifiés; essais de K et paramètres LSH; transformations et sélecteurs réajustés dans chaque pli.\end{block}
+\column{.48\textwidth}\begin{block}{Naive Bayes}CV interne à 5 plis pour le lissage; la représentation et certains sélecteurs sont calculés sur tout le train avant ces plis.\end{block}
+\end{columns}
+\begin{alertblock}{Limite méthodologique à déclarer}
+Le réglage NB est moins strictement isolé. Le test externe reste réservé à la comparaison finale.
+\end{alertblock}
+
+\end{frame}
+
+% 17 résultats tous modèles
+\begin{frame}{Résultats comparatifs sur le test final}
+\scriptsize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{4.6cm}rrrrr}
+\toprule
+\textbf{Expérience} & \textbf{Acc.} & \textbf{Préc. macro} & \textbf{Rappel macro} & \textbf{F1 macro} & \textbf{Temps s}\\
+\midrule
+TF--IDF + Naive Bayes & 97,19\% & 97,02\% & 97,20\% & \textbf{0,9709} & 0,23\\
+TF--IDF + Variance + Naive Bayes & 97,19\% & 97,02\% & 97,20\% & 0,9709 & 0,23\\
+TF--IDF + Chi-square + Naive Bayes & 96,72\% & 96,49\% & 96,85\% & 0,9662 & 0,19\\
+TF--IDF + Chi-square + KNN & 72,37\% & 82,12\% & 69,53\% & 0,7148 & 30,91\\
+TF--IDF + KNN & 71,90\% & 82,04\% & 69,72\% & 0,7011 & 85,81\\
+TF--IDF + Variance + KNN & 71,90\% & 82,04\% & 69,72\% & 0,7011 & 84,60\\
+LDA + KNN & 61,12\% & 59,78\% & 59,99\% & 0,5972 & 2,80\\
+LDA + Naive Bayes & 56,67\% & 64,49\% & 53,60\% & 0,5143 & 0,09\\
+\bottomrule
+\end{tabular}
+\vspace{.2cm}\centering\tiny Mesures sur 427 articles. Temps issus de l’exécution locale et non d’un benchmark matériel contrôlé.
+
+\end{frame}
+
+% 18 score graphique
+\begin{frame}{Lecture des scores : TF--IDF + Naive Bayes en tête}
+\begin{columns}[T,onlytextwidth]
+\column{.62\textwidth}\centering\includegraphics[width=\linewidth,height=.62\textheight,keepaspectratio]{figures/f1_macro_comparison.png}
+\column{.34\textwidth}
+\begin{block}{Meilleur modèle global}TF--IDF + Naive Bayes\\F1 macro = \textbf{0,9709}\end{block}
+\begin{block}{Meilleur KNN}TF--IDF + Chi-square + KNN\\F1 macro = 0,7148\end{block}
+\begin{block}{LDA}Représentation compacte; moins discriminante ici.\end{block}
+\end{columns}
+
+\end{frame}
+
+% 19 erreurs
+\begin{frame}{Matrices de confusion : comprendre les erreurs}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}\centering\includegraphics[width=\linewidth,height=.55\textheight,keepaspectratio]{figures/tf-idf__naive_bayes_confusion.png}\par\small TF--IDF + Naive Bayes
+\column{.5\textwidth}\centering\includegraphics[width=\linewidth,height=.55\textheight,keepaspectratio]{figures/tf-idf__chi-square__knn_confusion.png}\par\small TF--IDF + Chi-square + KNN-LSH
+\end{columns}
+\vspace{.1cm}\centering\small Lignes = vraies classes; colonnes = prédictions. NB : 415/427 corrects. KNN-LSH confond plusieurs catégories avec business.
+
+\end{frame}
+
+% 20 conclusion
+\begin{frame}{Conclusion : une chaîne Big Data mesurée et perfectible}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}
+\begin{block}{Conclusion expérimentale}
+TF--IDF + Naive Bayes obtient le meilleur F1 macro (0,9709) parmi les huit configurations du notebook.
+\end{block}
+\begin{block}{Portée}
+Résultat sur BBC anglais 2004–2005 et un test de 427 articles; pas une garantie sur les nouvelles actuelles.
+\end{block}
+\column{.47\textwidth}
+\begin{block}{Étapes suivantes}
+\begin{itemize}
+\item Validation répétée ou temporelle.
+\item N-grammes et baseline linéaire TF--IDF.
+\item Mesurer le rappel des voisins LSH face à une recherche exacte.
+\item Surveiller la dérive et garder une validation humaine.
+\end{itemize}
+\end{block}
+\end{columns}
+\vfill\centering\Large\textcolor{bbcblue}{\bfseries Merci pour votre attention}\par\normalsize Questions
+
 \end{frame}
 \end{document}

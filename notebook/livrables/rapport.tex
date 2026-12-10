@@ -17,7 +17,7 @@
 \setlength{\parindent}{0pt}
 \title{Classification thématique d'articles BBC News\\\large Comparaison de TF--IDF, LDA, sélection de variables, KNN-LSH et Naive Bayes}
 \author{Yahya Bouchak\\Master SIIA -- Systèmes d'information et intelligence artificielle\\[0.4em]\small Encadrants : Pr. Youness Khourdifi et Pr. Noutaila Benzala}
-\date{Année universitaire 2025--2026}
+\date{Année universitaire 2026--2027}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -43,12 +43,28 @@ Le corpus BBC News contient 2\,225 articles publiés entre 2004 et 2005, répart
 \subsection{Qualité des données}
 Aucune valeur manquante et aucun document vide n'ont été relevés. La comparaison des lignes complètes n'indique pas de doublon exact. En revanche, la déduplication fondée sur titre, contenu et catégorie retire 98 répétitions. Le corpus analytique comprend ainsi 2\,127 articles. La variable filename est conservée comme métadonnée et exclue des caractéristiques afin d'éviter un raccourci artificiel par identifiant.
 
-Les articles ont des longueurs hétérogènes. Les catégories politics et tech comprennent en moyenne des textes plus longs que business, entertainment et sport. Le nombre de mots peut donc influer sur le vecteur brut, ce qui motive la pondération TF--IDF ainsi qu'une comparaison de représentations normalisées par thème.
+Le tableau~\ref{tab:classes} détaille la distribution après déduplication, utilisée pour les expériences. Sport et business sont les catégories les plus fréquentes (23,74% et 23,65%); tech est la moins fréquente (16,31%). Le rapport entre la classe la plus fréquente et la moins fréquente est 1,46 : le déséquilibre est modéré, mais justifie l'ajout du F1 macro à l'accuracy. Les effectifs test par classe sont sport 101, business 101, politics 81, entertainment 74 et tech 70.
+\begin{table}[H]\centering\small
+\caption{Effectifs et proportions après retrait des doublons.}\label{tab:classes}
+\begin{tabular}{lrr}
+\toprule Catégorie & Articles & Part (\%)\\
+\midrule
+Business & 503 & 23,65\\
+Entertainment & 369 & 17,35\\
+Politics & 403 & 18,95\\
+Sport & 505 & 23,74\\
+Tech & 347 & 16,31\\
+\midrule
+Total & 2\,127 & 100,00\\
+\bottomrule
+\end{tabular}\end{table}
+
+Les articles ont des longueurs hétérogènes. Les nombres moyens de mots sont d'environ 329 (business), 333 (entertainment), 456 (politics), 331 (sport) et 513 (tech); les médianes sont respectivement 297, 262, 439, 291 et 460. Certains documents dépassent 3\,000 mots. Ces écarts comptent pour la vectorisation et la distance euclidienne. Les figures EDA montrent ces distributions et les termes fréquents; les mots fonctionnels très fréquents motivent le retrait des stopwords.
 \begin{figure}[H]\centering\includegraphics[width=.95\linewidth]{figures/eda_article_lengths.png}\caption{Longueur des articles selon la catégorie.}\end{figure}
 \newpage
 \section{Méthodologie}
 \subsection{Prétraitement}
-Le titre et le corps sont concaténés. Le pipeline décode les entités HTML, retire les balises, les URL et les caractères non alphabétiques, met le texte en minuscules, supprime les tokens de moins de deux caractères et les stopwords anglais. Une étiquette morphosyntaxique alimente la lemmatisation WordNet. L'objectif est de ramener les variantes flexionnelles vers une forme canonique. Le traitement linguistique est réalisé avant la création des vecteurs; les paramètres statistiques du vocabulaire et de l'IDF, eux, sont appris sur les partitions d'entraînement.
+Le titre et le corps sont concaténés : le titre fournit un indice concis et le corps apporte le contexte. Le texte est décodé (entités HTML), débarrassé des balises et URL, mis en minuscules, filtré pour ne garder que les lettres, puis tokenisé. Les tokens de moins de deux caractères et les stopwords anglais sont supprimés. Le POS-tagging WordNet guide la lemmatisation. Ce prétraitement réduit le bruit et les variantes, mais peut retirer des expressions utiles et dépend de la qualité du tagger anglais. Le vocabulaire, l’IDF et les sélecteurs sont ajustés sur l’entraînement.
 
 \subsection{Séparation et prévention des fuites}
 Les 2\,127 documents sont séparés de façon stratifiée en 80\% entraînement et 20\% test : 1\,700 documents pour l'apprentissage et 427 pour l'évaluation finale. La graine est fixée à 42. Le jeu test n'intervient pas dans le réglage des paramètres KNN. Le réglage KNN utilise trois plis stratifiés internes. Dans chaque pli, le vocabulaire, l'IDF, la représentation LDA et le sélecteur sont ajustés sur le sous-ensemble d'entraînement du pli, puis appliqués à sa validation.
@@ -56,16 +72,20 @@ Les 2\,127 documents sont séparés de façon stratifiée en 80\% entraînement 
 Les expériences Naive Bayes conservent la validation croisée à cinq plis déjà présente dans le protocole du notebook. Une limite demeure : la matrice TF--IDF et certains sélecteurs utilisés dans le réglage NB sont calculés sur l'ensemble d'entraînement avant les plis internes. Le test externe reste séparé, mais ce réglage CV NB n'est donc pas aussi strictement isolé que le réglage KNN.
 
 \subsection{Représentations}
-\textbf{TF--IDF.} Le vocabulaire est extrait par CountVectorizer, avec taille maximale 10\,000 et fréquence documentaire minimale 2. La pondération IDF réduit le poids des termes communs et valorise ceux qui distinguent les documents \cite{salton1988}.\
+\textbf{TF--IDF.} Le vocabulaire est extrait par CountVectorizer, avec taille maximale 10\,000 et fréquence documentaire minimale 2. Pour $N$ documents et $df(t)$ documents contenant le terme $t$, la pondération est
+\[
+\mathrm{tfidf}(t,d)=\mathrm{tf}(t,d)\left[\log\left(\frac{N+1}{df(t)+1}\right)+1\right].
+\]
+TF met en valeur les termes récurrents dans un document; IDF atténue les mots communs au corpus. La représentation creuse conserve les indices lexicaux précis, mais reste de grande dimension et ne modélise ni synonymie ni ordre des mots \cite{salton1988}.\
 \textbf{LDA.} La représentation thématique utilise des comptes de termes (jusqu'à 5\,000 termes) et cinq thèmes latents. LDA est entraîné sur les seuls documents d'entraînement; sa distribution de thèmes par document devient le vecteur fourni aux classifieurs. Les thèmes latents ne sont pas les catégories BBC, même si leur dimension égale ici le nombre de classes.
 
 \subsection{Sélection de caractéristiques}
-Variance Threshold retire les caractéristiques constantes sur le train; il ne consulte pas les labels. Le sélecteur du chi-deux retient les 3\,000 caractéristiques les plus dépendantes de la cible. Chaque sélecteur est ajusté sur le train et appliqué au test sans nouvel apprentissage. Le test compare ainsi la réduction non supervisée à la sélection supervisée.
+Variance Threshold retire les caractéristiques constantes sans consulter les labels : $\sigma_j^2=N^{-1}\sum_i(x_{ij}-\bar{x}_j)^2$. Au seuil zéro, les sorties conservent les 10\,000 dimensions : ce contrôle n'effectue donc pas de réduction. Le chi-deux retient les 3\,000 variables les plus liées à la cible, selon $\chi^2_j=\sum_c(O_{jc}-E_{jc})^2/E_{jc}$. Il peut réduire le bruit de distance et le coût du KNN, mais dépend des labels et peut éliminer des termes utiles.
 
 \subsection{Classification}
 Multinomial Naive Bayes estime les probabilités conditionnelles des termes par classe avec lissage additif; plusieurs valeurs de lissage sont comparées en validation croisée. Les valeurs TF--IDF fractionnaires sont utilisées comme poids, pratique courante en classification textuelle \cite{mnb_docs}.
 
-Spark MLlib ne fournit pas de classe native \texttt{KNeighborsClassifier}. Le KNN est donc implémenté comme suit : ajustement de \texttt{BucketedRandomProjectionLSH} sur les références d'entraînement, projection aléatoire et hachage dans plusieurs tables, jointure distribuée des buckets partagés entre requête et documents de train, calcul de la distance euclidienne exacte parmi ces candidats, puis vote majoritaire sur les K voisins les plus proches. Les égalités de vote sont départagées par distance minimale puis par indice de classe. Cette jointure multi-requête est une réalisation distribuée de la recherche de voisins : l'API \texttt{approxNearestNeighbors} de Spark traite une requête vectorielle par appel. La méthode est approximative, car des voisins véritables peuvent ne partager aucun bucket \cite{spark_lsh}.
+Spark MLlib ne fournit pas de classe native \texttt{KNeighborsClassifier}. Le KNN est donc implémenté comme suit : ajustement de \texttt{BucketedRandomProjectionLSH} sur les références d'entraînement, projection aléatoire et hachage dans plusieurs tables, jointure distribuée des buckets partagés entre requête et documents de train, calcul de la distance euclidienne exacte parmi ces candidats, puis vote majoritaire sur les K voisins les plus proches. Pour une requête $q$, la distance est $d(q,x)=\sqrt{\sum_j(q_j-x_j)^2}$ et la prédiction est $\hat y(q)=\arg\max_c\sum_{x\in N_K(q)}\mathbf{1}(y_x=c)$. Les égalités de vote sont départagées par distance minimale puis par indice de classe. Cette jointure multi-requête est une réalisation distribuée de la recherche de voisins : l'API \texttt{approxNearestNeighbors} de Spark traite une requête vectorielle par appel. La méthode est approximative, car des voisins véritables peuvent ne partager aucun bucket \cite{spark_lsh}.
 
 \subsection{Articulation des modules Spark}
 Le pipeline repose sur plusieurs couches complémentaires. Spark SQL porte le schéma tabulaire et les opérations de jointure, fenêtre et agrégation. Le package \texttt{pyspark.ml} fournit les Transformers (tokenisation, vectorisation, IDF, sélecteurs) et les Estimators (LDA, indexeur de labels, Naive Bayes, LSH). Un Estimator est ajusté sur un DataFrame d'entraînement et renvoie un Model réutilisable sur un DataFrame de validation ou de test. Les résultats sont des colonnes supplémentaires, ce qui rend explicite le passage du texte brut au vecteur puis à la prédiction.
@@ -75,7 +95,7 @@ Pour KNN-LSH, la recherche est construite par combinaison de composants : le mod
 Cette séparation rend les responsabilités lisibles : Spark SQL orchestre les données, Spark ML prépare les variables et ajuste les modèles, et la logique de vote transforme les voisins en classe. Le mode d'exécution local utilisé ici valide le flux sur un ordinateur personnel; un cluster peut répartir partitions et tâches pour des corpus plus larges, sans transformer ce jeu BBC de 2\,127 articles en problème de grande échelle.
 
 \subsection{Métriques}
-L'accuracy est la proportion de prédictions correctes. La précision et le rappel macro sont les moyennes non pondérées par classe. Le F1 macro est la moyenne des F1 calculés séparément pour chaque catégorie. Les matrices de confusion détaillent les erreurs, avec classe réelle en ligne et classe prédite en colonne. Les métriques sont calculées sur les 427 articles de test.
+L'accuracy est $\mathrm{Acc}=n^{-1}\sum_i\mathbf{1}(y_i=\hat y_i)$. Pour la classe $c$, $P_c=TP_c/(TP_c+FP_c)$, $R_c=TP_c/(TP_c+FN_c)$ et $F1_c=2P_cR_c/(P_c+R_c)$. Les métriques macro sont les moyennes sur les cinq classes. L'accuracy est intuitive mais peut masquer un mauvais rappel d'une classe moins fréquente; F1 macro équilibre précision et rappel. Les matrices ont la classe réelle en ligne et la prédite en colonne. Les métriques sont calculées sur les 427 articles test.
 \newpage
 \section{Résultats}
 \subsection{Comparaison globale}
@@ -83,7 +103,7 @@ Le tableau~\ref{tab:results} donne les métriques de la dernière exécution enr
 \begin{table}[H]\centering\small
 \caption{Résultats sur le test indépendant de 427 articles.}\label{tab:results}
 \begin{tabular}{lrrrr}\toprule
-Expérience & Accuracy & Précision macro & Rappel macro & F1 macro\\\midrule
+Expérience & Accuracy & Précision macro & Rappel macro & F1 macro\\\\midrule
 TF--IDF + Naive Bayes & .9719 & .9702 & .9720 & .9709\\
 TF--IDF + Variance + Naive Bayes & .9719 & .9702 & .9720 & .9709\\
 TF--IDF + $\chi^2$ + Naive Bayes & .9672 & .9649 & .9685 & .9662\\
@@ -91,7 +111,7 @@ TF--IDF + $\chi^2$ + KNN-LSH & .7237 & .8212 & .6953 & .7148\\
 TF--IDF + KNN-LSH & .7190 & .8204 & .6972 & .7011\\
 TF--IDF + Variance + KNN-LSH & .7190 & .8204 & .6972 & .7011\\
 LDA + KNN-LSH & .6112 & .5978 & .5999 & .5972\\
-LDA + Naive Bayes & .5667 & .6449 & .5360 & .5143\\\bottomrule
+LDA + Naive Bayes & .5667 & .6449 & .5360 & .5143\\bottomrule
 \end{tabular}\end{table}
 \begin{figure}[H]\centering\includegraphics[width=.9\linewidth]{figures/f1_macro_comparison.png}\caption{F1 macro par expérience.}\end{figure}
 
